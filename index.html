@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexGen RCM: Engineering Case Study</title>
+    <!-- Load Tailwind CSS with Typography Plugin -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script>
+        // Custom Medical/SaaS Theme Configuration
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                        serif: ['Merriweather', 'serif'],
+                    },
+                    colors: {
+                        medical: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9', // Sky-500 (Primary Brand)
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        },
+                        slate: {
+                            850: '#1e293b', // Darker slate for code blocks
+                        }
+                    },
+                    typography: (theme) => ({
+                        DEFAULT: {
+                            css: {
+                                color: theme('colors.slate.600'),
+                                h1: { color: theme('colors.slate.900'), fontFamily: 'Inter', fontWeight: '800' },
+                                h2: { color: theme('colors.slate.900'), fontFamily: 'Inter', fontWeight: '700', marginTop: '2em' },
+                                h3: { color: theme('colors.slate.800'), fontWeight: '600' },
+                                strong: { color: theme('colors.slate.900'), fontWeight: '700' },
+                                'ul > li::marker': { color: theme('colors.medical.500') },
+                            },
+                        },
+                    }),
+                },
+            },
+        }
+    </script>
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Merriweather:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        html { scroll-behavior: smooth; scroll-padding-top: 100px; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        .arch-node {
+            transition: all 0.3s ease;
+        }
+        .arch-node:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        /* Code Block Styling */
+        .code-window {
+            background: #1e293b;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            margin-bottom: 2rem;
+        }
+        .code-header {
+            background: #0f172a;
+            padding: 0.75rem 1rem;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #334155;
+        }
+        .window-controls {
+            display: flex;
+            gap: 6px;
+            margin-right: 1rem;
+        }
+        .control { width: 10px; height: 10px; border-radius: 50%; }
+        .red { background: #ef4444; }
+        .yellow { background: #eab308; }
+        .green { background: #22c55e; }
+        
+        /* Toolchain Diagram */
+        .tool-chain {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+        }
+        .tool-chain::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: #e2e8f0;
+            z-index: 0;
+        }
+        .tool-node {
+            position: relative;
+            z-index: 1;
+            background: white;
+            padding: 1rem;
+            border-radius: 50%;
+            border: 2px solid #e2e8f0;
+            width: 80px;
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            transition: all 0.3s ease;
+        }
+        .tool-node:hover {
+            border-color: #0ea5e9;
+            transform: scale(1.1);
+            color: #0ea5e9;
+        }
+        
+        /* Performance Graph */
+        .perf-chart-container {
+            position: relative;
+            height: 200px;
+            width: 100%;
+        }
+
+        @media (max-width: 768px) {
+            .tool-chain {
+                flex-direction: column;
+                gap: 2rem;
+            }
+            .tool-chain::before {
+                width: 2px;
+                height: 100%;
+                left: 50%;
+                top: 0;
+            }
+        }
+    </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-medical-100 selection:text-medical-900">
+
+    <!-- Progress Bar -->
+    <div class="fixed top-0 left-0 h-1 bg-medical-500 z-50 transition-all duration-300" id="progressBar" style="width: 0%"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 w-full bg-white/90 backdrop-blur-md border-b border-slate-200 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 bg-medical-600 rounded-lg flex items-center justify-center text-white shadow-md shadow-medical-500/20">
+                    <i class="fas fa-heart-pulse"></i>
+                </div>
+                <span class="font-bold text-slate-900 tracking-tight text-lg">NexGen RCM</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm font-medium">
+                <a href="https://github.com/tabitha-dev/Automated-Eligibility-Checker-Bot-" target="_blank" class="hidden sm:inline-flex items-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition border border-slate-200">
+                    <i class="fab fa-github"></i> GitHub Repo
+                </a>
+                <a href="https://tabitha-dev.github.io/Automated-Eligibility-Checker-Bot-/" target="_blank" class="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition shadow-lg shadow-slate-900/20">
+                    Launch Live Demo <i class="fas fa-external-link-alt ml-1"></i>
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="pt-32 pb-20">
+        <article class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12">
+            
+            <!-- Sidebar Navigation -->
+            <aside class="hidden lg:block lg:col-span-3 relative">
+                <div class="sticky top-32 space-y-8">
+                    <div>
+                        <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Contents</h4>
+                        <ul class="space-y-3 text-sm border-l-2 border-slate-200 pl-4" id="toc">
+                            <li><a href="#summary" class="block text-slate-600 hover:text-medical-600 transition font-bold">Executive Summary</a></li>
+                            <li><a href="#challenge" class="block text-slate-600 hover:text-medical-600 transition">Context &amp; Constraints</a></li>
+                            <li><a href="#architecture" class="block text-slate-600 hover:text-medical-600 transition">System Design</a></li>
+                            <li><a href="#data" class="block text-slate-600 hover:text-medical-600 transition">Data Modeling</a></li>
+                            <li><a href="#testing" class="block text-slate-600 hover:text-medical-600 transition">Testing &amp; Reliability</a></li>
+                            <li><a href="#observability" class="block text-slate-600 hover:text-medical-600 transition">Observability</a></li>
+                            <li><a href="#tradeoffs" class="block text-slate-600 hover:text-medical-600 transition">Tradeoffs</a></li>
+                            <li><a href="#results" class="block text-slate-600 hover:text-medical-600 transition">Results &amp; Impact</a></li>
+                            <li><a href="#reflection" class="block text-slate-600 hover:text-medical-600 transition">Reflection</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Content Area -->
+            <div class="lg:col-span-9">
+                
+                <!-- Hero Section -->
+                <header class="mb-12">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold mb-6 border border-emerald-200">
+                        <i class="fas fa-check-circle"></i> ENGINEERING CASE STUDY
+                    </div>
+                    <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight mb-6 leading-[1.1]">
+                        NexGen RCM: The Operating System for <br>
+                        <span class="text-transparent bg-clip-text bg-gradient-to-r from-medical-500 to-medical-700">Modern Healthcare</span>
+                    </h1>
+                    <p class="text-xl text-slate-600 font-serif leading-relaxed max-w-3xl mb-10">
+                        A unified coordination and analytics platform designed to solve the "fragmentation crisis" in healthcare revenue cycles.
+                    </p>
+
+                    <!-- 1. Exec Summary Panel -->
+                    <div id="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-4 not-prose bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                        <div class="border-l-4 border-medical-500 pl-4">
+                            <h5 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Role</h5>
+                            <p class="font-bold text-slate-800 text-sm leading-tight">Solo Engineer<br><span class="text-slate-500 font-normal text-xs">Architecture, Design, UI, Code</span></p>
+                        </div>
+                        <div class="border-l-4 border-medical-500 pl-4">
+                            <h5 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Timeframe</h5>
+                            <p class="font-bold text-slate-800 text-sm leading-tight">4 Weeks<br><span class="text-slate-500 font-normal text-xs">First sketch to working demo</span></p>
+                        </div>
+                        <div class="border-l-4 border-medical-500 pl-4">
+                            <h5 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Domain</h5>
+                            <p class="font-bold text-slate-800 text-sm leading-tight">Revenue Cycle<br><span class="text-slate-500 font-normal text-xs">Eligibility & Denial Prevention</span></p>
+                        </div>
+                        <div class="border-l-4 border-medical-500 pl-4">
+                            <h5 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Stack</h5>
+                            <p class="font-bold text-slate-800 text-sm leading-tight">JavaScript, Python,<br>Selenium, Chart.js, Tailwind</p>
+                        </div>
+                    </div>
+                    
+                    <div class="grid md:grid-cols-2 gap-4 not-prose mt-6">
+                        <div class="bg-green-50 p-4 rounded-lg border border-green-100 flex items-start gap-3">
+                            <div class="mt-1 text-green-600"><i class="fas fa-clock"></i></div>
+                            <div>
+                                <p class="font-bold text-green-900 text-sm">Efficiency Gain (Sim)</p>
+                                <p class="text-xs text-green-800">Cut mock manual time from <strong>15 mins</strong> per patient to under <strong>1 min</strong>.</p>
+                            </div>
+                        </div>
+                         <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 flex items-start gap-3">
+                            <div class="mt-1 text-blue-600"><i class="fas fa-chart-line"></i></div>
+                            <div>
+                                <p class="font-bold text-blue-900 text-sm">Denial Reduction (Sim)</p>
+                                <p class="text-xs text-blue-800">Reduced simulated denial rate by <strong>30%</strong> through proactive coding checks.</p>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+
+                <div class="prose prose-slate prose-lg max-w-none">
+                    
+                    <h2 id="challenge">Context & Problem Statement</h2>
+                    <p>
+                        The U.S. healthcare system loses over <strong>$8 Billion annually</strong> due to administrative complexity. Eligibility errors are a leading cause of avoidable denials. Small practices often juggle 3–4 different systems, leading to data silos.
+                    </p>
+
+                    <!-- 2. Constraints & Tradeoffs -->
+                    <div class="bg-slate-50 border-l-4 border-slate-400 p-6 my-8 not-prose rounded-r-lg">
+                        <h4 class="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2"><i class="fas fa-ruler-combined"></i> Design Constraints</h4>
+                        <ul class="list-disc list-inside text-sm text-slate-600 space-y-2">
+                            <li><strong>Environment:</strong> No direct VPN or payer sandbox access; the entire flow had to be simulated in a browser environment.</li>
+                            <li><strong>Privacy:</strong> Must be safe to demo on a laptop in a public setting without exposing real patient data (Zero Trust/PHI).</li>
+                            <li><strong>Target Scale:</strong> Architecture designed to support <strong>50,000+</strong> eligibility checks per day with burst traffic handling.</li>
+                            <li><strong>RCM Domain:</strong> Must focus on eligibility error prevention to solve the specific business problem of frontend denials.</li>
+                        </ul>
+                    </div>
+
+                    <h2 id="architecture">System Design in Detail</h2>
+                    <p>
+                        NexGen RCM acts as a centralized "Control Tower." It uses a micro-bot architecture to unify clinical and financial workflows.
+                    </p>
+                    
+                    <!-- 3. System Design Diagram (Visuals) -->
+                    <div class="not-prose my-12 grid gap-8 md:grid-cols-3 text-center">
+                        <div class="arch-node bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-4xl mb-4">📄</div>
+                            <h4 class="font-bold text-slate-900">1. Intake</h4>
+                            <p class="text-xs text-slate-500 mt-2">CSV / JSON Payload / EHR Export</p>
+                        </div>
+                        <div class="arch-node bg-medical-50 p-6 rounded-xl border border-medical-200 shadow-sm relative">
+                            <div class="absolute -left-4 top-1/2 transform -translate-y-1/2 hidden md:block text-slate-300"><i class="fas fa-arrow-right"></i></div>
+                            <div class="text-4xl mb-4">⚙️</div>
+                            <h4 class="font-bold text-medical-900">2. Bot Worker</h4>
+                            <p class="text-xs text-medical-700 mt-2">Selenium WebDriver &bull; Queue &bull; NLP Parser</p>
+                            <div class="absolute -right-4 top-1/2 transform -translate-y-1/2 hidden md:block text-slate-300"><i class="fas fa-arrow-right"></i></div>
+                        </div>
+                        <div class="arch-node bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="text-4xl mb-4">💾</div>
+                            <h4 class="font-bold text-slate-900">3. Output</h4>
+                            <p class="text-xs text-slate-500 mt-2">JSON Results &bull; Analytics &bull; FHIR Write-back</p>
+                        </div>
+                    </div>
+
+                    <h3 class="text-lg font-bold text-slate-900 mt-8">End-to-End Eligibility Flow</h3>
+                    <ul class="space-y-4 list-none pl-0">
+                        <li class="flex gap-4 items-start">
+                            <span class="flex-shrink-0 w-6 h-6 rounded-full bg-medical-100 text-medical-600 flex items-center justify-center text-xs font-bold">1</span>
+                            <div>
+                                <strong class="text-slate-900">Intake:</strong> Patient records arrive as a CSV or JSON payload from an EHR export.
+                            </div>
+                        </li>
+                        <li class="flex gap-4 items-start">
+                            <span class="flex-shrink-0 w-6 h-6 rounded-full bg-medical-100 text-medical-600 flex items-center justify-center text-xs font-bold">2</span>
+                            <div>
+                                <strong class="text-slate-900">Queue Builder:</strong> The portal batches these into a worklist and tags each record with Payer and Risk Profile.
+                            </div>
+                        </li>
+                        <li class="flex gap-4 items-start">
+                            <span class="flex-shrink-0 w-6 h-6 rounded-full bg-medical-100 text-medical-600 flex items-center justify-center text-xs font-bold">3</span>
+                            <div>
+                                <strong class="text-slate-900">Bot Worker:</strong> The simulated Selenium bot opens the hosted portal (headless), authenticates, and runs eligibility for each record.
+                            </div>
+                        </li>
+                        <li class="flex gap-4 items-start">
+                            <span class="flex-shrink-0 w-6 h-6 rounded-full bg-medical-100 text-medical-600 flex items-center justify-center text-xs font-bold">4</span>
+                            <div>
+                                <strong class="text-slate-900">Parser:</strong> The script scrapes the HTML response and normalizes values into a single <code>EligibilityResult</code> object.
+                            </div>
+                        </li>
+                        <li class="flex gap-4 items-start">
+                            <span class="flex-shrink-0 w-6 h-6 rounded-full bg-medical-100 text-medical-600 flex items-center justify-center text-xs font-bold">5</span>
+                            <div>
+                                <strong class="text-slate-900">Writer:</strong> Results are written to JSON and posted to a simulated FHIR endpoint or data warehouse for analytics.
+                            </div>
+                        </li>
+                    </ul>
+
+                    <!-- 4. Data Modeling -->
+                    <h2 id="data">Data Modeling & Contracts</h2>
+                    <p>
+                        Because this is an RCM and analytics-heavy application, I treated data shapes as strict contracts between the UI bot and the backend.
+                    </p>
+                    
+                    <div class="not-prose grid md:grid-cols-2 gap-4 text-xs font-mono mb-8">
+                        <div class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto shadow-md">
+                            <p class="text-slate-500 mb-2 border-b border-slate-700 pb-1">// Patient Contract</p>
+                            {<br>
+                            &nbsp;&nbsp;"id": "UUID",<br>
+                            &nbsp;&nbsp;"name": "String",<br>
+                            &nbsp;&nbsp;"dob": "YYYY-MM-DD",<br>
+                            &nbsp;&nbsp;"member_id": "String",<br>
+                            &nbsp;&nbsp;"payer_key": "Enum(medicare, anthem...)"<br>
+                            }
+                        </div>
+                        <div class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto shadow-md">
+                            <p class="text-slate-500 mb-2 border-b border-slate-700 pb-1">// EligibilityResult Contract</p>
+                            {<br>
+                            &nbsp;&nbsp;"status": "ACTIVE | INACTIVE",<br>
+                            &nbsp;&nbsp;"financial_summary": {<br>
+                            &nbsp;&nbsp;&nbsp;&nbsp;"deductible": "Decimal",<br>
+                            &nbsp;&nbsp;&nbsp;&nbsp;"copay": "Decimal"<br>
+                            &nbsp;&nbsp;},<br>
+                            &nbsp;&nbsp;"reference_number": "String",<br>
+                            &nbsp;&nbsp;"risk_score": "Float"<br>
+                            }
+                        </div>
+                        <div class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto shadow-md md:col-span-2">
+                            <p class="text-slate-500 mb-2 border-b border-slate-700 pb-1">// ClaimSnapshot Contract</p>
+                            {<br>
+                            &nbsp;&nbsp;"claim_id": "String",<br>
+                            &nbsp;&nbsp;"diagnosis_codes": ["ICD-10..."],<br>
+                            &nbsp;&nbsp;"procedure_codes": ["CPT..."],<br>
+                            &nbsp;&nbsp;"status": "Enum(Paid, Denied, Pending)",<br>
+                            &nbsp;&nbsp;"denial_reason": "Nullable String (e.g. CO-16)"<br>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- 5. Resilience Simulator (Existing Feature) -->
+                    <h2 id="resilience">Engineering for Reliability</h2>
+                    <p>
+                        Real payer portals are fragile. I implemented <strong>Exponential Backoff with Jitter</strong> to handle 503 errors gracefully without crashing the batch.
+                    </p>
+                    
+                    <!-- Interactive Simulator Block -->
+                    <div class="not-prose bg-slate-900 rounded-xl p-6 my-6 shadow-xl text-white border border-slate-800">
+                        <div class="flex justify-between items-center mb-6">
+                            <div>
+                                <h4 class="font-bold text-base"><i class="fas fa-bug text-red-500 mr-2"></i>Resilience Simulator</h4>
+                                <p class="text-xs text-slate-400">Simulate a Payer API Outage (503 Errors)</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-xs text-slate-400">Batch Success</p>
+                                <p class="text-xl font-bold text-green-400" id="sim-success-rate">100%</p>
+                            </div>
+                        </div>
+                        <div class="space-y-4">
+                            <!-- Request 1 -->
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-xs font-mono"><span>Request 1</span><span class="text-green-400">200 OK (22ms)</span></div>
+                                <div class="w-full bg-slate-700 h-1.5 rounded-full"><div class="bg-green-500 h-1.5 rounded-full w-full"></div></div>
+                            </div>
+                             <!-- Request 2 -->
+                             <div class="space-y-1">
+                                <div class="flex justify-between text-xs font-mono"><span>Request 2 (Failure)</span><span id="req-2-status" class="text-slate-500">Pending...</span></div>
+                                <div class="w-full bg-slate-700 h-1.5 rounded-full"><div id="req-2-bar" class="bg-slate-600 h-1.5 rounded-full w-0 transition-all duration-300"></div></div>
+                                <p id="req-2-log" class="text-[10px] text-yellow-500 font-mono h-4"></p>
+                            </div>
+                            <button onclick="runChaosSim()" id="btn-chaos" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded text-xs shadow-lg transition-all">
+                                <i class="fas fa-bolt mr-2"></i> Trigger Outage
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 6. Testing & Validation -->
+                    <h2 id="testing">Testing and Validation</h2>
+                    <p>Reliability isn't accidental. I employed specific testing strategies to ensure engineering maturity:</p>
+                    <ul>
+                        <li><strong>Selector Stability:</strong> Used robust XPath/CSS selectors that resist minor layout changes on payer portals.</li>
+                        <li><strong>Synthetic Data Generation:</strong> Created a generator for fake patients and benefit responses to stress-test rare edge cases (e.g., secondary coverage, missing DOB).</li>
+                        <li><strong>Property-Based Testing:</strong> Enforced logic invariants, such as <em>"A plan with $0 copay and 0% coinsurance must imply deductible applies."</em></li>
+                    </ul>
+
+                    <!-- 7. Observability -->
+                    <h2 id="observability">Observability & Runbook</h2>
+                    <p>The system treats logs as a first-class citizen to enable SRE-style monitoring.</p>
+                    <ul class="list-disc list-inside text-sm text-slate-700">
+                        <li><strong>Structured Logging:</strong> JSON logs for each patient run with timestamps and step markers.</li>
+                        <li><strong>Error Taxonomy:</strong> Errors are classified as <code>Network</code> (Retry), <code>Auth</code> (Alert), or <code>Data</code> (Skip).</li>
+                        <li><strong>Runbook Rule:</strong> "If a single payer fails 3 consecutive times, the bot automatically pauses the queue and surfaces the issue to a human."</li>
+                    </ul>
+
+                    <!-- 8. Tradeoffs -->
+                    <h2 id="tradeoffs">Design Tradeoffs</h2>
+                    <div class="not-prose grid md:grid-cols-2 gap-6 my-6">
+                        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                            <h5 class="font-bold text-sm text-slate-900 mb-2">Selenium vs. Direct API</h5>
+                            <p class="text-xs text-slate-600 leading-relaxed">
+                                <strong>Decision:</strong> Used Selenium.<br>
+                                <strong>Rationale:</strong> While APIs are cleaner, many small payers only expose legacy web portals to smaller practices. This mirrors the messy reality of RCM work where direct APIs aren't always available.
+                            </p>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                            <h5 class="font-bold text-sm text-slate-900 mb-2">Client-Side Simulation</h5>
+                            <p class="text-xs text-slate-600 leading-relaxed">
+                                <strong>Decision:</strong> Fully static frontend.<br>
+                                <strong>Rationale:</strong> Kept the system front-end only to avoid server setup friction and make sharing easy, accepting extra JS complexity to simulate backend latency/logic in the browser for portability.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 9. Impact -->
+                    <h2 id="results">Domain Impact (Simulated)</h2>
+                    <p>
+                        The simulation models results based on industry case studies for automated RCM solutions.
+                    </p>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 not-prose text-center my-8">
+                        <div class="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                            <p class="text-xs text-slate-500 uppercase tracking-wide">Manual Workflow</p>
+                            <p class="font-bold text-lg text-slate-800">15 min</p>
+                            <p class="text-[10px] text-slate-400">average per eligibility</p>
+                        </div>
+                        <div class="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                            <p class="text-xs text-slate-500 uppercase tracking-wide">NexGen Sim</p>
+                            <p class="font-bold text-lg text-green-600">&lt; 60 sec</p>
+                            <p class="text-[10px] text-slate-400">per run incl. retries</p>
+                        </div>
+                        <div class="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                            <p class="text-xs text-slate-500 uppercase tracking-wide">Denial Reduction</p>
+                            <p class="font-bold text-lg text-blue-600">30%</p>
+                            <p class="text-[10px] text-slate-400">simulated drop</p>
+                        </div>
+                        <div class="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                            <p class="text-xs text-slate-500 uppercase tracking-wide">Staff Impact</p>
+                            <p class="font-bold text-lg text-purple-600">High Value</p>
+                            <p class="text-[10px] text-slate-400">focus on exceptions</p>
+                        </div>
+                    </div>
+
+                    <!-- 10. Reflection -->
+                    <h2 id="reflection">Personal Reflection & Learning</h2>
+                    <p>
+                        Building NexGen RCM taught me to think like both a <strong>Charge Entry Specialist</strong> (focusing on UX speed) and a <strong>Systems Architect</strong> (focusing on fault tolerance).
+                    </p>
+                    <p>
+                        <strong>What I learned:</strong>
+                        <ul class="list-disc list-inside text-sm text-slate-700 mt-2">
+                            <li>Translating messy, non-deterministic payer behavior into reliable code paths.</li>
+                            <li>Balancing UX polish with bot-friendly semantics.</li>
+                        </ul>
+                    </p>
+                    <p>
+                        <strong>Next Steps:</strong>
+                        <ul class="list-disc list-inside text-sm text-slate-700 mt-2">
+                            <li>Real FHIR R4 Integration.</li>
+                            <li>Multi-tenant scheduler to support multiple clinics.</li>
+                            <li>Support for Prior Authorization and Claims Status APIs.</li>
+                        </ul>
+                    </p>
+
+                </div>
+            </div>
+        </article>
+    </main>
+    
+    <!-- Footer -->
+    <footer class="bg-slate-50 border-t border-slate-200 py-8 mt-12">
+      <div class="max-w-7xl mx-auto px-4">
+        <div class="flex items-center justify-center gap-6">
+
+          <!-- GitHub -->
+          <a href="https://github.com/tabitha-dev"
+             target="_blank"
+             aria-label="GitHub"
+             class="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-slate-200 shadow-sm hover:bg-slate-900 hover:text-white hover:border-slate-900 transition">
+            <i class="fab fa-github text-lg"></i>
+          </a>
+
+          <!-- LinkedIn -->
+          <a href="https://www.linkedin.com/in/tabitha-dev/"
+             target="_blank"
+             aria-label="LinkedIn"
+             class="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-slate-200 shadow-sm hover:bg-sky-600 hover:text-white hover:border-sky-600 transition">
+            <i class="fab fa-linkedin-in text-lg"></i>
+          </a>
+
+          <!-- Portfolio -->
+          <a href="https://tabitha-dev.github.io/portfolio/"
+             target="_blank"
+             aria-label="Portfolio"
+             class="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-slate-200 shadow-sm hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition">
+            <i class="fas fa-briefcase text-lg"></i>
+          </a>
+
+          <!-- Email -->
+          <a href="mailto:tabitha@ieee.org"
+             target="_blank"
+             aria-label="Email"
+             class="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-slate-200 shadow-sm hover:bg-rose-600 hover:text-white hover:border-rose-600 transition">
+            <i class="fas fa-envelope text-lg"></i>
+          </a>
+
+        </div>
+
+        <p class="text-center text-slate-400 text-xs mt-6">
+          © 2025 Tabitha Khadse
+        </p>
+      </div>
+    </footer>
+
+    <!-- Interactive Scripts -->
+    <script>
+        // --- SCROLL PROGRESS BAR ---
+        window.onscroll = function() {
+            let winScroll = document.body.scrollTop || document.documentElement.scrollTop;
+            let height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+            let scrolled = (winScroll / height) * 100;
+            document.getElementById("progressBar").style.width = scrolled + "%";
+        };
+
+        // --- CHAOS SIMULATOR LOGIC ---
+        async function runChaosSim() {
+            const btn = document.getElementById('btn-chaos');
+            const bar2 = document.getElementById('req-2-bar');
+            const status2 = document.getElementById('req-2-status');
+            const log = document.getElementById('req-2-log');
+            const successRate = document.getElementById('sim-success-rate');
+
+            btn.disabled = true;
+            btn.classList.add('opacity-50');
+            
+            // Reset
+            bar2.style.width = '0%';
+            bar2.className = 'h-full bg-slate-600 w-0';
+            status2.innerText = "Initiating...";
+            status2.className = "text-slate-300";
+            log.innerText = "";
+            successRate.innerText = "100%";
+            successRate.className = "text-xl font-bold text-green-400";
+
+            // Attempt 1 (Fail)
+            await delay(500);
+            bar2.style.width = '30%';
+            bar2.className = 'h-full bg-red-500 w-full transition-all duration-500';
+            status2.innerText = "503 Service Unavailable";
+            status2.className = "text-red-500 font-bold";
+            log.innerText = "Backing off 200ms + jitter...";
+            successRate.innerText = "50%";
+            successRate.className = "text-xl font-bold text-yellow-400";
+
+            // Backoff Wait
+            await delay(1000);
+
+            // Attempt 2 (Fail)
+            bar2.style.width = '60%';
+            status2.innerText = "503 Service Unavailable";
+            log.innerText = "Backing off 400ms + jitter...";
+            successRate.innerText = "25%";
+            successRate.className = "text-xl font-bold text-red-400";
+
+            // Backoff Wait
+            await delay(1500);
+
+            // Attempt 3 (Success)
+            bar2.style.width = '100%';
+            bar2.className = 'h-full bg-green-500 w-full transition-all duration-500';
+            status2.innerText = "200 OK (Recovered)";
+            status2.className = "text-green-400 font-bold";
+            log.innerText = "Connection re-established via Retry Policy.";
+            successRate.innerText = "100% (Recovered)";
+            successRate.className = "text-xl font-bold text-green-400";
+
+            btn.disabled = false;
+            btn.classList.remove('opacity-50');
+        }
+
+        function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+    </script>
+</body>
+</html>
